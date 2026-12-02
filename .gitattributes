@@ -1,0 +1,8 @@
+# Normalize all text files to LF (the project runs on Ubuntu)
+* text=auto eol=lf
+
+# Binary files
+*.docx binary
+*.png  binary
+*.jpg  binary
+*.gz   binary

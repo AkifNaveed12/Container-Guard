@@ -3,24 +3,41 @@
 ## 1. Reference environment
 | Item | Version / spec |
 |---|---|
-| Host for dev & demo | **Ubuntu 24.04 LTS VM** (VirtualBox / VMware / Hyper-V), 4 vCPU, 8 GB RAM (12 GB preferred), 60 GB disk |
-| Kernel | Stock 6.8+ (needed for Falco modern eBPF; see ADR-007) |
+| Host for dev & demo | **Ubuntu 24.04 LTS in Oracle VirtualBox**, 4 vCPU, 8 GB RAM (12 GB preferred), 60 GB disk. **All development happens inside the VM** (code, Claude Code, Docker, tests). |
+| Kernel | Stock 6.8+ (needed for Falco modern eBPF; see ADR-007). Check with `uname -r`. |
 | Docker Engine | ≥ 27 from the official Docker apt repo (not snap) |
 | Python | 3.12 managed with `uv` |
 | Node.js | 22 LTS with `pnpm` |
 | PostgreSQL | 16 (container) |
 | Trivy | pinned version, installed to `/usr/local/bin` |
 | Falco | pinned version, `modern_ebpf` driver (Phase 3) |
-| Editor | VS Code on Windows → **Remote-SSH** into the VM. All commands run in the VM. |
+| Editor | VS Code (or any editor) running **inside the Ubuntu VM**. Optional: VS Code Remote-SSH from Windows via a VirtualBox NAT port-forward (host 2222 → guest 22). |
+| AI assistant | Claude Code installed inside the VM, run from the repo root |
 
-### VM setup checklist
-1. Install Ubuntu 24.04 Server (or Desktop). Enable OpenSSH. Use a bridged or host-only adapter plus NAT.
-2. On Windows, generate an SSH key, add it to the VM `~/.ssh/authorized_keys`, then add a VS Code Remote-SSH host entry.
-3. Install Docker Engine (apt repo), add your user to the `docker` group (for development only), and verify that `docker run hello-world` works.
-4. Install `uv`, Node 22 (via `fnm` or NodeSource), `pnpm`, `make`, `git`.
-5. Clone the repo inside the VM (do **not** work over a shared folder: file watching and permissions break).
-6. `make bootstrap`: installs deps, starts the DB, runs migrations, creates the admin account.
-7. Port-forward 3000/8000 through VS Code to use the browser on Windows.
+### VirtualBox VM settings
+| Setting | Value | Why |
+|---|---|---|
+| System → Processor | ≥ 4 CPUs | Next.js + Postgres + Trivy + Falco |
+| System → Memory | ≥ 8192 MB | Same |
+| Storage | ≥ 60 GB dynamically allocated | Docker images + Trivy DB |
+| Network | Adapter 1: NAT (internet). Optional port forwards: 2222→22 (SSH) | Isolated from the LAN; the dashboard stays local to the VM |
+| Guest Additions | Installed | Shared clipboard, screen resizing |
+| Shared folders | **Not** used for the repo | File watching, permissions and symlinks break; clone inside the VM instead |
+| Snapshots | Take one after base setup, and before Falco install | Fast rollback if the driver install misbehaves |
+
+Falco's modern eBPF probe works inside a VirtualBox guest because it runs against the **guest** kernel. Nested virtualization is not needed.
+
+### VM setup checklist (inside Ubuntu)
+1. `sudo apt update && sudo apt upgrade -y && sudo apt install -y git make curl build-essential ca-certificates`
+2. Install Docker Engine from the official apt repo (not snap). Then `sudo usermod -aG docker $USER` (for development only), log out and back in, and verify that `docker run hello-world` works.
+3. Install `uv` (Python 3.12), Node 22 LTS (via `fnm` or NodeSource) and `pnpm`.
+4. Configure Git: `git config --global user.name …`, `user.email …`, `core.autocrlf input`. Authenticate to GitHub (`gh auth login` or an SSH key).
+5. Clone: `git clone https://github.com/AkifNaveed12/Container-Guard.git && cd Container-Guard && git checkout planning`.
+6. Install Claude Code inside the VM and run it from the repo root.
+7. Later (Week 1): `make bootstrap` installs deps, starts the DB, runs migrations and creates the admin account. The dashboard is then at `http://localhost:3000` in the VM's browser.
+
+### Line endings
+The repo enforces LF via `.gitattributes`. Shell scripts, systemd units and Dockerfiles break with CRLF, so never commit from Windows with `core.autocrlf=true` unless `.gitattributes` is present.
 
 ## 2. Repository layout (monorepo — ADR-001)
 ```
