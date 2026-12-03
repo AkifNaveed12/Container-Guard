@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-lint-test:
+    name: Backend lint & test
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --frozen || uv sync
+      - name: Ruff check & format
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Mypy typecheck
+        run: uv run mypy containerguard
+      - name: Run pytest
+        run: uv run pytest --cov=containerguard --cov-report=term-missing
+
+  frontend-lint-build:
+    name: Frontend lint, typecheck & build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+      - name: ESLint
+        run: pnpm --filter @containerguard/web lint
+      - name: TypeScript typecheck
+        run: pnpm --filter @containerguard/web exec tsc --noEmit
+      - name: Prettier check
+        run: pnpm exec prettier --check "apps/web/src/**/*.{ts,tsx,css}" "packages/contracts/src/**/*.ts"
+      - name: Next.js build
+        run: pnpm --filter @containerguard/web build
+
+  security-checks:
+    name: Security & deploy checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify deploy hardening rules
+        run: bash deploy/check.sh
+      - name: Build Compose images
+        run: docker compose -f deploy/compose.yaml build
