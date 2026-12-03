@@ -84,6 +84,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/internal/v1/hostagent/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hostagent Events
+     * @description Ingest a batch of up to 500 normalized Docker daemon events.
+     */
+    post: operations["hostagent_events_internal_v1_hostagent_events_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/internal/v1/hostagent/heartbeat": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hostagent Heartbeat
+     * @description Receive hostagent liveness heartbeat and buffer telemetry.
+     */
+    post: operations["hostagent_heartbeat_internal_v1_hostagent_heartbeat_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/internal/v1/hostagent/snapshots": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hostagent Snapshots
+     * @description Ingest full or partial container/image inventory snapshot.
+     */
+    post: operations["hostagent_snapshots_internal_v1_hostagent_snapshots_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -102,6 +162,16 @@ export interface components {
       username: string;
     };
     /**
+     * EventsBatchResponse
+     * @description Response summarizing event batch ingestion.
+     */
+    EventsBatchResponse: {
+      /** Accepted */
+      accepted: number;
+      /** Deduplicated */
+      deduplicated: number;
+    };
+    /**
      * HealthResponse
      * @description Service health response payload.
      */
@@ -112,6 +182,33 @@ export interface components {
       service: string;
       /** Status */
       status: string;
+    };
+    /**
+     * HeartbeatResponse
+     * @description Response for hostagent heartbeat.
+     */
+    HeartbeatResponse: {
+      /**
+       * Host Id
+       * Format: uuid
+       */
+      host_id: string;
+      /**
+       * Offline Threshold Seconds
+       * @default 45
+       */
+      offline_threshold_seconds: number;
+      /**
+       * Server Time
+       * Format: date-time
+       */
+      server_time: string;
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: "ok";
     };
     /**
      * LoginRequest
@@ -150,6 +247,22 @@ export interface components {
       loc: string[];
       /** Msg */
       msg: string;
+    };
+    /**
+     * SnapshotBatchResponse
+     * @description Response summarizing snapshot ingestion.
+     */
+    SnapshotBatchResponse: {
+      /** Containers Removed */
+      containers_removed: number;
+      /** Containers Upserted */
+      containers_upserted: number;
+      /** Evidence Created */
+      evidence_created: number;
+      /** Evidence Reused */
+      evidence_reused: number;
+      /** Snapshot Id */
+      snapshot_id: string;
     };
   };
   responses: never;
@@ -300,6 +413,216 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  hostagent_events_internal_v1_hostagent_events_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EventsBatchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  hostagent_heartbeat_internal_v1_hostagent_heartbeat_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HeartbeatResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  hostagent_snapshots_internal_v1_hostagent_snapshots_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SnapshotBatchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProblemDetail"];
+          "application/problem+json": unknown;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
         headers: {
           [name: string]: unknown;
         };

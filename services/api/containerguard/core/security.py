@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from containerguard.core.config import Settings, get_settings
 from containerguard.core.db import get_db_session
 from containerguard.core.errors import AppError
+from containerguard.models.inventory import Host
 from containerguard.models.user import User
 
 _PASSWORD_HASHER = PasswordHasher()
@@ -314,3 +315,156 @@ async def require_admin_session(
         )
 
     return AuthenticatedAdmin(user=user, session=session)
+
+
+def generate_host_token() -> tuple[str, str, str]:
+    """Generate a host-agent bearer token and return (raw_token, prefix, argon2_hash)."""
+    prefix = f"cgh_{secrets.token_hex(6)}"
+    secret_part = secrets.token_urlsafe(32)
+    raw_token = f"{prefix}.{secret_part}"
+    return raw_token, prefix, hash_password(raw_token)
+
+
+def extract_token_prefix(raw_token: str) -> str | None:
+    """Extract the lookup prefix from a structured host token."""
+    if "." not in raw_token:
+        return None
+    prefix, _ = raw_token.split(".", 1)
+    if not prefix or len(prefix) > 32:
+        return None
+    return prefix
+
+
+class HostRateLimiter:
+    """Sliding 1-second rate limiter per host_id for /internal/v1 ingest endpoints."""
+
+    def __init__(self, *, max_per_second: int = 50) -> None:
+        self.max_per_second = max_per_second
+        self._hits: dict[UUID, deque[float]] = defaultdict(deque)
+
+    def check_and_record(self, host_id: UUID, now: float | None = None) -> int | None:
+        """Return Retry-After seconds if rate-limited, else record hit and return None."""
+        current = time.monotonic() if now is None else now
+        bucket = self._hits[host_id]
+        cutoff = current - 1.0
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= self.max_per_second:
+            return 1
+        bucket.append(current)
+        return None
+
+
+_host_rate_limiter: HostRateLimiter | None = None
+
+
+def get_host_rate_limiter(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> HostRateLimiter:
+    """Return process-wide host-agent ingest rate limiter."""
+    global _host_rate_limiter
+    if (
+        _host_rate_limiter is None
+        or _host_rate_limiter.max_per_second != settings.ingest_rate_limit_per_sec
+    ):
+        _host_rate_limiter = HostRateLimiter(max_per_second=settings.ingest_rate_limit_per_sec)
+    return _host_rate_limiter
+
+
+async def enforce_ingest_body_limit(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> bytes:
+    """Read and bound raw request body to ingest_max_body_bytes (413 on overflow)."""
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared = int(content_length)
+        except ValueError as exc:
+            raise AppError(
+                status=400,
+                title="Invalid Content-Length",
+                detail="Malformed Content-Length header",
+                error_type="https://containerguard.local/errors/bad-request",
+            ) from exc
+        if declared > settings.ingest_max_body_bytes:
+            raise AppError(
+                status=413,
+                title="Payload too large",
+                detail=f"Request body exceeds {settings.ingest_max_body_bytes} bytes",
+                error_type="https://containerguard.local/errors/payload-too-large",
+            )
+
+    body = await request.body()
+    if len(body) > settings.ingest_max_body_bytes:
+        raise AppError(
+            status=413,
+            title="Payload too large",
+            detail=f"Request body exceeds {settings.ingest_max_body_bytes} bytes",
+            error_type="https://containerguard.local/errors/payload-too-large",
+        )
+    return body
+
+
+async def require_host_agent(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    rate_limiter: Annotated[HostRateLimiter, Depends(get_host_rate_limiter)],
+) -> Host:
+    """Authenticate cg-hostagent via Bearer token bound to host_id; reject cookies."""
+    reject_cookies_on_internal_route(request, settings)
+
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.lower().startswith("bearer "):
+        raise AppError(
+            status=401,
+            title="Authentication required",
+            detail="Missing Bearer service token",
+            error_type="https://containerguard.local/errors/unauthorized",
+        )
+
+    raw_token = auth_header[7:].strip()
+    if not raw_token:
+        raise AppError(
+            status=401,
+            title="Authentication required",
+            detail="Empty Bearer service token",
+            error_type="https://containerguard.local/errors/unauthorized",
+        )
+
+    prefix = extract_token_prefix(raw_token)
+    if prefix is not None:
+        candidates = (
+            (await db.execute(select(Host).where(Host.token_prefix == prefix))).scalars().all()
+        )
+    else:
+        candidates = (
+            (await db.execute(select(Host).where(Host.token_prefix.is_(None)))).scalars().all()
+        )
+
+    matched_host: Host | None = None
+    for candidate in candidates:
+        if verify_password(candidate.token_hash, raw_token):
+            matched_host = candidate
+            break
+
+    if matched_host is None:
+        raise AppError(
+            status=401,
+            title="Invalid service token",
+            detail="Host agent token is invalid",
+            error_type="https://containerguard.local/errors/unauthorized",
+        )
+
+    retry_after = rate_limiter.check_and_record(matched_host.id)
+    if retry_after is not None:
+        raise AppError(
+            status=429,
+            title="Rate limited",
+            detail="Host ingest rate limit exceeded",
+            error_type="https://containerguard.local/errors/rate-limited",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    return matched_host

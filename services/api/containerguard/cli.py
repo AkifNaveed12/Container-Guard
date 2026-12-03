@@ -12,7 +12,8 @@ from sqlalchemy import select
 
 from containerguard.core.config import get_settings
 from containerguard.core.db import init_db
-from containerguard.core.security import hash_password
+from containerguard.core.security import generate_host_token, hash_password
+from containerguard.models.inventory import Host
 from containerguard.models.user import User
 
 
@@ -43,6 +44,37 @@ async def bootstrap_admin(username: str, password: str) -> str:
         await manager.close()
 
 
+async def register_host(hostname: str) -> tuple[str, str]:
+    """Register or rotate the bearer token for a monitored Docker host."""
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("CG_DATABASE_URL must be configured")
+
+    raw_token, prefix, token_hash = generate_host_token()
+    manager = init_db(settings.database_url)
+    try:
+        async with manager.session_factory() as session:
+            result = await session.execute(select(Host).where(Host.hostname == hostname))
+            existing = result.scalar_one_or_none()
+            if existing is None:
+                host = Host(
+                    hostname=hostname,
+                    status="unknown",
+                    token_prefix=prefix,
+                    token_hash=token_hash,
+                )
+                session.add(host)
+                action = "created"
+            else:
+                existing.token_prefix = prefix
+                existing.token_hash = token_hash
+                action = "rotated"
+            await session.commit()
+            return action, raw_token
+    finally:
+        await manager.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for `cg-api`."""
     parser = argparse.ArgumentParser(prog="cg-api", description="ContainerGuard API CLI")
@@ -63,6 +95,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Admin password (or set CG_ADMIN_PASSWORD, or enter interactively)",
     )
 
+    host_parser = subparsers.add_parser(
+        "register-host",
+        help="Register a host or rotate its cg-hostagent bearer token",
+    )
+    host_parser.add_argument(
+        "--hostname",
+        required=True,
+        help="Unique hostname for the Docker host",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "bootstrap-admin":
         password = args.password
@@ -78,6 +120,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         print(f"Admin user '{args.username}' {action} successfully.")
+        return 0
+
+    if args.command == "register-host":
+        try:
+            action, raw_token = asyncio.run(register_host(args.hostname))
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Host '{args.hostname}' {action}. Store this bearer token securely (shown once):")
+        print(raw_token)
         return 0
 
     return 1

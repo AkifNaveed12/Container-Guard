@@ -21,6 +21,25 @@
         "title": "AuthUserResponse",
         "type": "object"
       },
+      "EventsBatchResponse": {
+        "description": "Response summarizing event batch ingestion.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "deduplicated": {
+            "title": "Deduplicated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "deduplicated"
+        ],
+        "title": "EventsBatchResponse",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "Service health response payload.",
         "properties": {
@@ -43,6 +62,38 @@
           "db"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HeartbeatResponse": {
+        "description": "Response for hostagent heartbeat.",
+        "properties": {
+          "host_id": {
+            "format": "uuid",
+            "title": "Host Id",
+            "type": "string"
+          },
+          "offline_threshold_seconds": {
+            "default": 45,
+            "title": "Offline Threshold Seconds",
+            "type": "integer"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_id",
+          "server_time"
+        ],
+        "title": "HeartbeatResponse",
         "type": "object"
       },
       "LoginRequest": {
@@ -136,6 +187,40 @@
           "msg"
         ],
         "title": "ProblemErrorItem",
+        "type": "object"
+      },
+      "SnapshotBatchResponse": {
+        "description": "Response summarizing snapshot ingestion.",
+        "properties": {
+          "containers_removed": {
+            "title": "Containers Removed",
+            "type": "integer"
+          },
+          "containers_upserted": {
+            "title": "Containers Upserted",
+            "type": "integer"
+          },
+          "evidence_created": {
+            "title": "Evidence Created",
+            "type": "integer"
+          },
+          "evidence_reused": {
+            "title": "Evidence Reused",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "containers_upserted",
+          "containers_removed",
+          "evidence_created",
+          "evidence_reused"
+        ],
+        "title": "SnapshotBatchResponse",
         "type": "object"
       }
     }
@@ -304,6 +389,237 @@
         "summary": "Healthz",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/internal/v1/hostagent/events": {
+      "post": {
+        "description": "Ingest a batch of up to 500 normalized Docker daemon events.",
+        "operationId": "hostagent_events_internal_v1_hostagent_events_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Hostagent Events",
+        "tags": [
+          "internal-hostagent"
+        ]
+      }
+    },
+    "/internal/v1/hostagent/heartbeat": {
+      "post": {
+        "description": "Receive hostagent liveness heartbeat and buffer telemetry.",
+        "operationId": "hostagent_heartbeat_internal_v1_hostagent_heartbeat_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeartbeatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Hostagent Heartbeat",
+        "tags": [
+          "internal-hostagent"
+        ]
+      }
+    },
+    "/internal/v1/hostagent/snapshots": {
+      "post": {
+        "description": "Ingest full or partial container/image inventory snapshot.",
+        "operationId": "hostagent_snapshots_internal_v1_hostagent_snapshots_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Hostagent Snapshots",
+        "tags": [
+          "internal-hostagent"
         ]
       }
     }

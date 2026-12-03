@@ -65,6 +65,9 @@ module = [
     "containerguard.core.security",
     "containerguard.core.errors",
     "containerguard.core.config",
+    "containerguard.core.redaction",
+    "containerguard.ingest.*",
+    "containerguard.inventory.*",
 ]
 strict = true
 
@@ -72,3 +75,7 @@ strict = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["containerguard"]
+concurrency = ["greenlet", "thread"]
