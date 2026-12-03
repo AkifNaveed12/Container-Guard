@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+html.dark {
+  --cg-canvas: #090d16;
+  --cg-surface: #0f1623;
+  --cg-elevated: #162032;
+  --cg-border: #24324a;
+  --cg-ink: #e2e8f0;
+  --cg-muted: #94a3b8;
+  --cg-accent: #38bdf8;
+  --cg-critical: #ef4444;
+  --cg-high: #f97316;
+  --cg-medium: #eab308;
+  --cg-low: #3b82f6;
+  --cg-healthy: #10b981;
+  color-scheme: dark;
+}
+
+html.light {
+  --cg-canvas: #f8fafc;
+  --cg-surface: #ffffff;
+  --cg-elevated: #f1f5f9;
+  --cg-border: #cbd5e1;
+  --cg-ink: #0f172a;
+  --cg-muted: #475569;
+  --cg-accent: #0284c7;
+  --cg-critical: #dc2626;
+  --cg-high: #ea580c;
+  --cg-medium: #ca8a04;
+  --cg-low: #2563eb;
+  --cg-healthy: #059669;
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--cg-canvas);
+  color: var(--cg-ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}

@@ -1,0 +1,86 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-containerguard}
+      POSTGRES_USER: ${POSTGRES_USER:-cg_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - cg_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cg_app} -d ${POSTGRES_DB:-containerguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../services/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CG_ENV: ${CG_ENV:-dev}
+      CG_LOG_LEVEL: ${CG_LOG_LEVEL:-INFO}
+      CG_DATABASE_URL: ${CG_DATABASE_URL:?CG_DATABASE_URL must be set}
+      CG_SESSION_SECRET: ${CG_SESSION_SECRET:?CG_SESSION_SECRET must be set}
+      CG_COOKIE_SECURE: ${CG_COOKIE_SECURE:-false}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - cg_internal
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz').read()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:8000
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - cg_internal
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+networks:
+  cg_internal:
+    driver: bridge
+
+volumes:
+  pg_data:
