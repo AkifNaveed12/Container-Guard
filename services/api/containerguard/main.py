@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from containerguard.api.internal.router import api_internal_router
 from containerguard.api.v1.router import api_v1_router
 from containerguard.core.config import Settings, get_settings
 from containerguard.core.db import get_db_manager, init_db, uuid7
@@ -70,6 +71,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(api_v1_router)
+    app.include_router(api_internal_router)
 
     @app.get(
         "/healthz",

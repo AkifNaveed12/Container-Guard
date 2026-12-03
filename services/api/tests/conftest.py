@@ -33,6 +33,7 @@ async def app_client(test_settings: Settings) -> AsyncIterator[AsyncClient]:
     import containerguard.core.security as sec_mod
 
     sec_mod._login_rate_limiter = None
+    sec_mod._host_rate_limiter = None
 
     manager = init_db(test_settings.database_url)
     async with manager.engine.begin() as conn:
